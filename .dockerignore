@@ -1,0 +1,30 @@
+# Version control metadata
+.git
+.gitignore
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+
+# Python caches and local virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Test files and caches (not needed in the runtime image)
+tests/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Documentation and local development files
+docs/
+README.md
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

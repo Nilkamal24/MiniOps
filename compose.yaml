@@ -1,0 +1,76 @@
+# MiniOps three-container Docker Compose stack:
+#   1. db     - PostgreSQL database (internal network only, persistent named volume)
+#   2. api    - FastAPI REST service (builds shared image, exposed on host port 8000)
+#   3. worker - Periodic HTTP health checker (reuses same image with overridden command)
+#
+# Run `docker compose build` before `docker compose up -d` so miniops-app:latest exists.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # $$ escapes the variable so it is evaluated inside the PostgreSQL container.
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - miniops_net
+    # No "ports" section: PostgreSQL stays reachable only on the internal network as db:5432.
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: miniops-app:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Use Python stdlib because curl is not installed in python:3.12-slim.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - miniops_net
+
+  worker:
+    image: miniops-app:latest
+    pull_policy: never
+    command: ["python", "-m", "worker.main"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks:
+      - miniops_net
+
+volumes:
+  postgres_data:
+
+networks:
+  miniops_net:
+    driver: bridge
